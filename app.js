@@ -10,6 +10,7 @@
     { id: 'nv1', name: 'Nhân viên 1', role: 'staff' },
     { id: 'nv2', name: 'Nhân viên 2', role: 'staff' }
   ];
+  var SHOW_STAGES = false; // false = ẩn giai đoạn bán hàng khỏi giao diện (dữ liệu vẫn giữ)
   var RECARE_DAYS = 30; // chu kỳ nhắc chăm sóc lại khách đã mua
   var KEY = 'rosescrm.v1', SKEY = 'rosescrm.user';
 
@@ -155,7 +156,7 @@
   function shell(title, body, backTo) {
     var route = (location.hash.replace('#/', '').split('/')[0]) || 'today';
     var n = overdueCount();
-    var tabs = TABS.filter(function (t) { return isMgr() || (t[0] !== 'reports'); }).map(function (t) {
+    var tabs = TABS.filter(function (t) { return (isMgr() || t[0] !== 'reports') && (SHOW_STAGES || t[0] !== 'pipeline'); }).map(function (t) {
       return '<a href="#/' + t[0] + '" class="' + (route === t[0] ? 'on' : '') + '"><b>' + t[2] + '</b>' + t[1] + (t[0] === 'today' && n ? ' <span class="badge">' + n + '</span>' : '') + '</a>';
     }).join('');
     return '<header class="top">' + (backTo ? '<a class="btn alt sm" href="' + backTo + '">‹ Quay lại</a>' : '') +
@@ -187,8 +188,8 @@
       '<div class="card"><h2>7 ngày tới (' + soon.length + ')</h2>' + (soon.length ? soon.map(taskRow).join('') : '<p class="mut">Chưa có lịch hẹn.</p>') + '</div>';
     var v = visible();
     body += '<div class="card"><h2>Tóm tắt</h2><div class="row"><div class="grow"><div class="stat">' + v.length + '</div><div class="mut">khách ' + (isMgr() ? 'tổng cộng' : 'được giao') + '</div></div>' +
-      '<div class="grow"><div class="stat">' + v.filter(function (c) { return c.stage === 'Tiềm năng'; }).length + '</div><div class="mut">chưa liên hệ</div></div>' +
-      '<div class="grow"><div class="stat">' + v.filter(function (c) { return c.stage === 'Đã mua'; }).length + '</div><div class="mut">đã mua</div></div></div></div>';
+      '<div class="grow"><div class="stat">' + v.filter(function (c) { return !(c.interactions || []).length; }).length + '</div><div class="mut">chưa liên hệ lần nào</div></div>' +
+      '<div class="grow"><div class="stat">' + due.length + '</div><div class="mut">việc đến hạn</div></div></div></div>';
     return shell('Hôm nay', body);
   }
 
@@ -216,7 +217,7 @@
   function custCard(c) {
     var d = distOf(c);
     return '<a class="card cust" href="#/c/' + c.id + '"><div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="score">' + stars(c.score) + '</span></div>' +
-      '<div><span class="pill">' + esc(c.type) + '</span><span class="pill ' + (c.stage === 'Đã mua' ? 'g' : (c.stage === 'Tiềm năng' ? '' : 'o')) + '">' + esc(c.stage) + '</span></div>' +
+      '<div><span class="pill">' + esc(c.type) + '</span>' + (SHOW_STAGES ? '<span class="pill ' + (c.stage === 'Đã mua' ? 'g' : (c.stage === 'Tiềm năng' ? '' : 'o')) + '">' + esc(c.stage) + '</span>' : '') + '</div>' +
       '<div class="mut">' + esc(c.address) + '</div><div class="mut">' + (c.phone ? '📞 ' + esc(c.phone) : 'Chưa có SĐT') + (d != null ? ' · ' + fmtKm(d) : '') + (isMgr() ? ' · ' + esc(userName(c.assignee)) : '') + '</div></a>';
   }
   function viewCustomers() {
@@ -224,7 +225,7 @@
     var types = []; visible().forEach(function (c) { if (types.indexOf(c.type) < 0) types.push(c.type); }); types.sort();
     var f = '<input id="q" type="search" placeholder="Tìm tên, địa chỉ, số điện thoại..." value="' + esc(ui.q) + '" data-f="q">' +
       '<div class="filters"><select data-f="type">' + opts(types, ui.type, 'Mọi loại') + '</select>' +
-      '<select data-f="stage">' + opts(STAGES, ui.stage, 'Mọi giai đoạn') + '</select>' +
+      (SHOW_STAGES ? '<select data-f="stage">' + opts(STAGES, ui.stage, 'Mọi giai đoạn') + '</select>' : '') +
       (isMgr() ? '<select data-f="assignee">' + opts([['_none', 'Chưa giao']].concat(USERS.filter(function (u) { return u.role === 'staff'; }).map(function (u) { return [u.id, u.name]; })), ui.assignee, 'Mọi người phụ trách') + '</select>' : '') +
       '<select data-f="minScore">' + opts([['0', 'Mọi điểm'], ['3', 'Từ 3 sao'], ['4', 'Từ 4 sao'], ['5', '5 sao']], String(ui.minScore), null) + '</select>' +
       '<select data-f="sort">' + opts([['name', 'Xếp theo tên'], ['score', 'Xếp theo điểm']], ui.sort, null) + '</select>' +
@@ -245,7 +246,7 @@
       '<button class="btn alt" data-act="visit" data-id="' + c.id + '">✅ Đã ghé</button></div>' +
       '<p class="mut">' + (c.phone ? 'SĐT: ' + esc(c.phone) + '<br>' : '') + (c.email ? 'Email: ' + esc(c.email) + '<br>' : '') + (c.website ? 'Web: ' + esc(c.website) + '<br>' : '') + 'Nguồn: ' + esc(c.source) + '<br>' + geo +
       (c.lat != null ? ' (' + c.lat.toFixed(5) + ', ' + c.lng.toFixed(5) + ')' : '') + ' · <a href="#" data-act="setpos" data-id="' + c.id + '">Đặt vị trí = chỗ tôi đang đứng</a></p></div>';
-    h += '<div class="card"><div class="row"><div class="grow"><label>Giai đoạn</label><select data-act="stage" data-id="' + c.id + '">' + opts(STAGES, c.stage, null) + '</select></div>' +
+    h += '<div class="card"><div class="row">' + (SHOW_STAGES ? '<div class="grow"><label>Giai đoạn</label><select data-act="stage" data-id="' + c.id + '">' + opts(STAGES, c.stage, null) + '</select></div>' : '') +
       (isMgr() ? '<div class="grow"><label>Người phụ trách</label><select data-act="assign" data-id="' + c.id + '">' + opts([['', 'Chưa giao']].concat(USERS.filter(function (u) { return u.role === 'staff'; }).map(function (u) { return [u.id, u.name]; })), c.assignee, null) + '</select></div>' : '') + '</div>' +
       '<label>Ghi chú</label><textarea data-act="notes" data-id="' + c.id + '">' + esc(c.notes) + '</textarea></div>';
     var ka = c.keyAccounts || [];
@@ -285,8 +286,8 @@
     var h = '<div class="grid"><div class="card"><div class="stat">' + c.length + '</div><div class="mut">tổng khách</div></div>' +
       '<div class="card"><div class="stat">' + week.length + '</div><div class="mut">lần liên hệ trong 7 ngày</div></div>' +
       '<div class="card"><div class="stat">' + late + '</div><div class="mut">việc quá hạn</div></div>' +
-      '<div class="card"><div class="stat">' + (contacted ? Math.round(bought * 100 / contacted) : 0) + '%</div><div class="mut">đã mua / đã liên hệ</div></div></div>';
-    h += '<div class="card"><h2>Theo giai đoạn</h2>' + STAGES.map(function (s) { return '<div class="row"><span class="grow">' + esc(s) + '</span><b>' + c.filter(function (x) { return x.stage === s; }).length + '</b></div>'; }).join('') + '</div>';
+      (SHOW_STAGES ? '<div class="card"><div class="stat">' + (contacted ? Math.round(bought * 100 / contacted) : 0) + '%</div><div class="mut">đã mua / đã liên hệ</div></div>' : '<div class="card"><div class="stat">' + c.filter(function (x) { return !(x.interactions || []).length; }).length + '</div><div class="mut">khách chưa liên hệ lần nào</div></div>') + '</div>';
+    if (SHOW_STAGES) h += '<div class="card"><h2>Theo giai đoạn</h2>' + STAGES.map(function (s) { return '<div class="row"><span class="grow">' + esc(s) + '</span><b>' + c.filter(function (x) { return x.stage === s; }).length + '</b></div>'; }).join('') + '</div>';
     h += '<div class="card"><h2>Theo người phụ trách</h2>' + [{ id: '', name: 'Chưa giao' }].concat(USERS.filter(function (u) { return u.role === 'staff'; })).map(function (u) {
       return '<div class="row"><span class="grow">' + esc(u.name) + '</span><b>' + c.filter(function (x) { return (x.assignee || '') === u.id; }).length + '</b> khách · <b>' + week.filter(function (i) { return i.by === u.id; }).length + '</b> liên hệ/tuần</div>';
     }).join('') + '</div>';
@@ -409,8 +410,8 @@
       toast('Đã chia ' + i + ' khách');
     },
     export: function () {
-      var head = ['Tên', 'Loại', 'Địa chỉ', 'Điện thoại', 'Email', 'Website', 'Điểm', 'Giai đoạn', 'Phụ trách', 'Vĩ độ', 'Kinh độ', 'Ghi chú'];
-      var rows = db.customers.map(function (c) { return [c.name, c.type, c.address, c.phone, c.email, c.website, c.score, c.stage, userName(c.assignee), c.lat, c.lng, c.notes].map(csvCell).join(','); });
+      var head = ['Tên', 'Loại', 'Địa chỉ', 'Điện thoại', 'Email', 'Website', 'Điểm'].concat(SHOW_STAGES ? ['Giai đoạn'] : [], ['Phụ trách', 'Vĩ độ', 'Kinh độ', 'Ghi chú']);
+      var rows = db.customers.map(function (c) { return [c.name, c.type, c.address, c.phone, c.email, c.website, c.score].concat(SHOW_STAGES ? [c.stage] : [], [userName(c.assignee), c.lat, c.lng, c.notes]).map(csvCell).join(','); });
       var blob = new Blob(['﻿' + head.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'khach-hang-' + todayStr() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
       return false;
