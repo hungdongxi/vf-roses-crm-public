@@ -1,5 +1,5 @@
 // Service worker đơn giản: lưu giao diện để mở nhanh và dùng được khi mất mạng.
-var CACHE = 'roses-crm-v2';
+var CACHE = 'roses-crm-v3';
 var SHELL = ['config.js', './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'data/customers.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
